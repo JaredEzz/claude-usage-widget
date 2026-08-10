@@ -40,11 +40,14 @@ data class WidgetState(
     val needsLogin: Boolean,
     val hasData: Boolean,
     val fiveHourPct: Int,
+    val fiveHourElapsedPct: Int,
     val fiveHourResets: String,
     val sevenDayPct: Int,
+    val sevenDayElapsedPct: Int,
     val sevenDayResets: String,
     val scopedLabel: String?,     // e.g. "Fable"; null when the account has no model-scoped limit
     val scopedPct: Int,
+    val scopedElapsedPct: Int,
     val scopedResets: String,
     val stale: Boolean,
 )
@@ -103,19 +106,19 @@ private fun FullLayout(s: WidgetState) {
             )
         }
         Spacer(GlanceModifier.height(10.dp))
-        MeterRow("5H", s.fiveHourPct, s.fiveHourResets)
+        MeterRow("5H", s.fiveHourPct, s.fiveHourElapsedPct, s.fiveHourResets)
         Spacer(GlanceModifier.height(10.dp))
-        MeterRow("1W", s.sevenDayPct, s.sevenDayResets)
+        MeterRow("1W", s.sevenDayPct, s.sevenDayElapsedPct, s.sevenDayResets)
         // Model-scoped weekly limit (e.g. Fable), shown only when the account reports one.
         if (s.scopedLabel != null) {
             Spacer(GlanceModifier.height(10.dp))
-            MeterRow(s.scopedLabel, s.scopedPct, s.scopedResets)
+            MeterRow(s.scopedLabel, s.scopedPct, s.scopedElapsedPct, s.scopedResets)
         }
     }
 }
 
 @Composable
-private fun MeterRow(label: String, pct: Int, resets: String) {
+private fun MeterRow(label: String, pct: Int, elapsedPct: Int, resets: String) {
     Column(modifier = GlanceModifier.fillMaxWidth()) {
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
@@ -129,7 +132,14 @@ private fun MeterRow(label: String, pct: Int, resets: String) {
             )
             Text(
                 "$pct%",
-                style = TextStyle(color = GlanceTheme.colors.onSurface, fontWeight = FontWeight.Bold),
+                style = TextStyle(
+                    color = if (pct > elapsedPct) ColorProvider(R.color.stale) else GlanceTheme.colors.onSurface,
+                    fontWeight = FontWeight.Bold,
+                ),
+            )
+            Text(
+                " / $elapsedPct%",
+                style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontWeight = FontWeight.Medium),
             )
             Spacer(GlanceModifier.defaultWeight())
             Text(
@@ -147,14 +157,14 @@ private fun CompactLayout(s: WidgetState) {
     Column(modifier = GlanceModifier.fillMaxSize()) {
         Lobster(16.dp)
         Spacer(GlanceModifier.height(6.dp))
-        CompactMeter("5H", s.fiveHourPct)
+        CompactMeter("5H", s.fiveHourPct, s.fiveHourElapsedPct)
         Spacer(GlanceModifier.height(6.dp))
-        CompactMeter("1W", s.sevenDayPct)
+        CompactMeter("1W", s.sevenDayPct, s.sevenDayElapsedPct)
     }
 }
 
 @Composable
-private fun CompactMeter(label: String, pct: Int) {
+private fun CompactMeter(label: String, pct: Int, elapsedPct: Int) {
     Column(modifier = GlanceModifier.fillMaxWidth()) {
         Row(modifier = GlanceModifier.fillMaxWidth()) {
             Text(
@@ -163,8 +173,11 @@ private fun CompactMeter(label: String, pct: Int) {
             )
             Spacer(GlanceModifier.defaultWeight())
             Text(
-                "$pct%",
-                style = TextStyle(color = GlanceTheme.colors.onSurface, fontWeight = FontWeight.Bold),
+                "$pct%/$elapsedPct%",
+                style = TextStyle(
+                    color = if (pct > elapsedPct) ColorProvider(R.color.stale) else GlanceTheme.colors.onSurface,
+                    fontWeight = FontWeight.Bold,
+                ),
             )
         }
         Spacer(GlanceModifier.height(3.dp))
