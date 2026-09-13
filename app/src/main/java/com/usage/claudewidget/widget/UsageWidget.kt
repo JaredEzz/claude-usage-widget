@@ -54,9 +54,14 @@ class UsageWidget : GlanceAppWidget() {
             keyRejected = store.hasKey() && store.authState() == AuthState.NEEDS_LOGIN,
             hasData = store.hasSnapshot(),
             stale = TimeFmt.isStale(store.fetchedAt(), now),
-            fiveHour = WidgetState.meter(store.rollingUtil().coerceAtLeast(0f), store.rollingReset(), now),
-            weekly = WidgetState.meter(store.weeklyUtil().coerceAtLeast(0f), store.weeklyReset(), now),
-            monthly = WidgetState.meter(store.monthlyUtil().coerceAtLeast(0f), store.monthlyReset(), now),
+            fiveHour = WidgetState.meter(store.rollingUtil().coerceAtLeast(0f), store.rollingReset(), TimeFmt.FIVE_HOUR_MS, now),
+            weekly = WidgetState.meter(store.weeklyUtil().coerceAtLeast(0f), store.weeklyReset(), TimeFmt.SEVEN_DAY_MS, now),
+            monthly = WidgetState.meter(
+                store.monthlyUtil().coerceAtLeast(0f),
+                store.monthlyReset(),
+                TimeFmt.monthWindowMs(store.monthlyReset()),
+                now,
+            ),
         )
     }
 

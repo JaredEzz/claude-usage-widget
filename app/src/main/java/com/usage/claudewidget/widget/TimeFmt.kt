@@ -1,6 +1,46 @@
 package com.usage.claudewidget.widget
 
+import java.time.Instant
+import java.time.ZoneOffset
+import kotlin.math.roundToInt
+
 object TimeFmt {
+    /** Fixed length of the rolling 5-hour meter. */
+    const val FIVE_HOUR_MS = 5L * 60 * 60 * 1000
+
+    /** Fixed length of the weekly meter (resets Monday 00:00 UTC). */
+    const val SEVEN_DAY_MS = 7L * 24 * 60 * 60 * 1000
+
+    /**
+     * How far into a rolling window we are, as a percent, given its [windowMs] duration and the
+     * [resetEpochMs] it next resets at. Compare against the usage percent to see whether usage is
+     * running ahead of or behind the pace of the window itself.
+     *
+     * Returns -1 when the reset time is unknown, so callers can hide the figure instead of
+     * showing a misleading 0%.
+     */
+    fun elapsedPct(resetEpochMs: Long, windowMs: Long, now: Long = System.currentTimeMillis()): Int {
+        if (resetEpochMs <= 0L || windowMs <= 0L) return -1
+        val remainingMs = (resetEpochMs - now).coerceIn(0L, windowMs)
+        val elapsedMs = windowMs - remainingMs
+        return ((elapsedMs.toDouble() / windowMs) * 100).roundToInt().coerceIn(0, 100)
+    }
+
+    /**
+     * Length of the monthly window that ends at [resetEpochMs]: exactly one calendar month earlier.
+     * Months run 28–31 days, so derive it from the reset date rather than assuming 30.
+     * Returns 0 when the reset time is unknown.
+     */
+    fun monthWindowMs(resetEpochMs: Long): Long {
+        if (resetEpochMs <= 0L) return 0L
+        val start = Instant.ofEpochMilli(resetEpochMs)
+            .atZone(ZoneOffset.UTC)
+            .minusMonths(1)
+            .toInstant()
+            .toEpochMilli()
+        return resetEpochMs - start
+    }
+
     /** "resets in" value, e.g. "3h 12m", "5d 2h", "<1m", or "-" if unknown. */
     fun resetsIn(resetEpochMs: Long, now: Long = System.currentTimeMillis()): String {
         if (resetEpochMs <= 0L) return "-"

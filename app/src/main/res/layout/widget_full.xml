@@ -60,6 +60,15 @@
                 android:text="–"
                 android:textColor="@color/widget_secondary"
                 android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/m1_elapsed"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/ibm_plex_mono_medium"
+                android:text=""
+                android:textColor="@color/widget_secondary"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <ProgressBar
@@ -114,6 +123,15 @@
                 android:text="–"
                 android:textColor="@color/widget_secondary"
                 android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/m2_elapsed"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/ibm_plex_mono_medium"
+                android:text=""
+                android:textColor="@color/widget_secondary"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <ProgressBar
@@ -168,6 +186,15 @@
                 android:text="–"
                 android:textColor="@color/widget_secondary"
                 android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/m3_elapsed"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/ibm_plex_mono_medium"
+                android:text=""
+                android:textColor="@color/widget_secondary"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <ProgressBar

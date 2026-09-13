@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -79,6 +80,9 @@ private fun plexMono() = FontFamily(
     Font(R.font.ibm_plex_mono_semibold, FontWeight.SemiBold),
     Font(R.font.ibm_plex_mono_bold, FontWeight.Bold),
 )
+
+/** Amber used to flag usage that's running ahead of the window's own pace (matches the widget). */
+private val PaceAmber = Color(0xFFE0A000)
 
 @Composable
 private fun SetupScreen(injectedKey: String?) {
@@ -183,16 +187,19 @@ private fun StatusCard(store: UsageStore, status: String?, refreshTick: Long) {
             UsageMeter(
                 label = "5-hour Usage",
                 pct = store.rollingUtil().coerceAtLeast(0f),
+                elapsedPct = TimeFmt.elapsedPct(store.rollingReset(), TimeFmt.FIVE_HOUR_MS),
                 resets = TimeFmt.resetsInLong(store.rollingReset()),
             )
             UsageMeter(
                 label = "Weekly Usage",
                 pct = store.weeklyUtil().coerceAtLeast(0f),
+                elapsedPct = TimeFmt.elapsedPct(store.weeklyReset(), TimeFmt.SEVEN_DAY_MS),
                 resets = TimeFmt.resetsInLong(store.weeklyReset()),
             )
             UsageMeter(
                 label = "Monthly Usage",
                 pct = store.monthlyUtil().coerceAtLeast(0f),
+                elapsedPct = TimeFmt.elapsedPct(store.monthlyReset(), TimeFmt.monthWindowMs(store.monthlyReset())),
                 resets = TimeFmt.resetsInLong(store.monthlyReset()),
             )
         }
@@ -203,14 +210,18 @@ private fun StatusCard(store: UsageStore, status: String?, refreshTick: Long) {
 }
 
 @Composable
-private fun UsageMeter(label: String, pct: Float, resets: String) {
+private fun UsageMeter(label: String, pct: Float, elapsedPct: Int, resets: String) {
+    val overPace = elapsedPct in 0..100 && pct > elapsedPct
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.titleSmall)
             Text(
-                TimeFmt.pctText(pct),
+                buildString {
+                    append(TimeFmt.pctText(pct))
+                    if (elapsedPct >= 0) append(" / $elapsedPct%")
+                },
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (overPace) PaceAmber else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         LinearProgressIndicator(

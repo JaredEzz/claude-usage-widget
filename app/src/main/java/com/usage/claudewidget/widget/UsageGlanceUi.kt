@@ -38,8 +38,13 @@ import kotlin.math.roundToInt
 data class Meter(
     val pct: Float,
     val pctText: String,
+    /** Percent of the window that has elapsed; -1 when the reset time is unknown. */
+    val elapsedPct: Int,
     val resets: String,
-)
+) {
+    /** Usage running ahead of the clock — burning faster than the window. */
+    val overPace: Boolean get() = elapsedPct in 0..100 && pct > elapsedPct
+}
 
 /** Immutable view state handed to the composable; assembled from UsageStore on each render. */
 data class WidgetState(
@@ -58,16 +63,17 @@ data class WidgetState(
             keyRejected = false,
             hasData = false,
             stale = false,
-            fiveHour = Meter(0f, "-", "-"),
-            weekly = Meter(0f, "-", "-"),
-            monthly = Meter(0f, "-", "-"),
+            fiveHour = Meter(0f, "-", -1, "-"),
+            weekly = Meter(0f, "-", -1, "-"),
+            monthly = Meter(0f, "-", -1, "-"),
         )
 
-        fun meter(util: Float, resetEpochMs: Long, now: Long): Meter {
+        fun meter(util: Float, resetEpochMs: Long, windowMs: Long, now: Long): Meter {
             val pct = util.coerceIn(0f, 100f)
             return Meter(
                 pct = pct,
                 pctText = TimeFmt.pctText(pct),
+                elapsedPct = TimeFmt.elapsedPct(resetEpochMs, windowMs, now),
                 resets = TimeFmt.resetsInLong(resetEpochMs, now),
             )
         }
@@ -119,14 +125,25 @@ private fun FullLayout(s: WidgetState) {
 
 private fun buildFullViews(context: Context, s: WidgetState): RemoteViews {
     val rv = RemoteViews(context.packageName, R.layout.widget_full)
-    bindMeter(rv, R.id.m1_pct, R.id.m1_bar, R.id.m1_resets, s.fiveHour)
-    bindMeter(rv, R.id.m2_pct, R.id.m2_bar, R.id.m2_resets, s.weekly)
-    bindMeter(rv, R.id.m3_pct, R.id.m3_bar, R.id.m3_resets, s.monthly)
+    bindMeter(rv, context, R.id.m1_pct, R.id.m1_elapsed, R.id.m1_bar, R.id.m1_resets, s.fiveHour)
+    bindMeter(rv, context, R.id.m2_pct, R.id.m2_elapsed, R.id.m2_bar, R.id.m2_resets, s.weekly)
+    bindMeter(rv, context, R.id.m3_pct, R.id.m3_elapsed, R.id.m3_bar, R.id.m3_resets, s.monthly)
     return rv
 }
 
-private fun bindMeter(rv: RemoteViews, pctId: Int, barId: Int, resetsId: Int, m: Meter) {
+private fun bindMeter(
+    rv: RemoteViews,
+    context: Context,
+    pctId: Int,
+    elapsedId: Int,
+    barId: Int,
+    resetsId: Int,
+    m: Meter,
+) {
     rv.setTextViewText(pctId, m.pctText)
+    // Leave the layout's default colour unless we're over pace, then flag it amber.
+    if (m.overPace) rv.setTextColor(pctId, context.getColor(R.color.stale))
+    rv.setTextViewText(elapsedId, if (m.elapsedPct >= 0) " / ${m.elapsedPct}%" else "")
     rv.setProgressBar(barId, 1000, (m.pct * 10).roundToInt().coerceIn(0, 1000), false)
     rv.setTextViewText(
         resetsId,
@@ -143,14 +160,16 @@ private fun bindMeter(rv: RemoteViews, pctId: Int, barId: Int, resetsId: Int, m:
 private fun CompactLayout(s: WidgetState) {
     val context = LocalContext.current
     val rv = RemoteViews(context.packageName, R.layout.widget_compact)
-    bindCompactMeter(rv, R.id.c1_pct, R.id.c1_bar, s.fiveHour)
-    bindCompactMeter(rv, R.id.c2_pct, R.id.c2_bar, s.weekly)
-    bindCompactMeter(rv, R.id.c3_pct, R.id.c3_bar, s.monthly)
+    bindCompactMeter(rv, context, R.id.c1_pct, R.id.c1_bar, s.fiveHour)
+    bindCompactMeter(rv, context, R.id.c2_pct, R.id.c2_bar, s.weekly)
+    bindCompactMeter(rv, context, R.id.c3_pct, R.id.c3_bar, s.monthly)
     AndroidRemoteViews(rv, modifier = GlanceModifier.fillMaxSize())
 }
 
-private fun bindCompactMeter(rv: RemoteViews, pctId: Int, barId: Int, m: Meter) {
-    rv.setTextViewText(pctId, m.pctText)
+private fun bindCompactMeter(rv: RemoteViews, context: Context, pctId: Int, barId: Int, m: Meter) {
+    val text = if (m.elapsedPct >= 0) "${m.pctText}/${m.elapsedPct}%" else m.pctText
+    rv.setTextViewText(pctId, text)
+    if (m.overPace) rv.setTextColor(pctId, context.getColor(R.color.stale))
     rv.setProgressBar(barId, 1000, (m.pct * 10).roundToInt().coerceIn(0, 1000), false)
 }
 
