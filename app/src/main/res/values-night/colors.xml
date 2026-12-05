@@ -4,6 +4,9 @@
     <color name="claude_accent">#FFFB8C00</color>
     <color name="gemini_accent">#FF3B82F6</color>
     <color name="agy_accent">#FF3B82F6</color>
+    <color name="opencode_accent">#FF2DD4BF</color>
+    <color name="codex_accent">#FF10B981</color>
+    <color name="gpt_accent">#FF22C55E</color>
     <color name="bar_track">#33FFFFFF</color>
     <color name="stale">#FFFFC233</color>
 </resources>

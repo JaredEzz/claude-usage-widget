@@ -29,6 +29,26 @@
             android:label="@string/sign_in" />
 
         <activity
+            android:name=".auth.ClaudeLoginActivity"
+            android:exported="false"
+            android:label="Sign in to Claude" />
+
+        <activity
+            android:name=".auth.AntigravityLoginActivity"
+            android:exported="false"
+            android:label="Sign in to Antigravity" />
+
+        <activity
+            android:name=".auth.OpenCodeLoginActivity"
+            android:exported="false"
+            android:label="Connect OpenCode Go" />
+
+        <activity
+            android:name=".auth.CodexLoginActivity"
+            android:exported="false"
+            android:label="Sign in to ChatGPT / Codex" />
+
+        <activity
             android:name=".widget.WidgetConfigActivity"
             android:exported="true"
             android:label="@string/sign_in">

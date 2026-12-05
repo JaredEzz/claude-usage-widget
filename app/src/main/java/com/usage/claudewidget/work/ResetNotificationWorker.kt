@@ -19,16 +19,14 @@ import com.usage.claudewidget.R
 import java.util.concurrent.TimeUnit
 
 /**
- * Fires once, at the moment an account's 5-hour usage window is expected to reset, and posts a
- * local notification. Rescheduled (via [schedule]) on every successful refresh so it always
- * tracks the latest known reset time; [cancel] drops it when the user turns the setting off or
- * signs the account out.
+ * Fires once when an account's 5-hour usage window is expected to reset, posting a local
+ * notification. Cancelled whenever an account is toggled off or disconnected.
  */
 class ResetNotificationWorker(context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val label = inputData.getString(KEY_LABEL) ?: "Claude"
+        val label = inputData.getString(KEY_LABEL) ?: "AI Usage"
         postNotification(applicationContext, label)
         return Result.success()
     }
@@ -39,12 +37,12 @@ class ResetNotificationWorker(context: Context, params: WorkerParameters) :
             ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED
         ) {
-            return // Permission was revoked after scheduling; nothing we can do here.
+            return
         }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lobster)
-            .setContentTitle("$label usage reset")
-            .setContentText("Your 5-hour Antigravity quota has reset.")
+            .setContentTitle("$label quota reset")
+            .setContentText("Your 5-hour $label usage window has reset.")
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
@@ -66,7 +64,6 @@ class ResetNotificationWorker(context: Context, params: WorkerParameters) :
 
         private fun workName(accountId: String) = "reset-notify-$accountId"
 
-        /** (Re)schedules a one-shot notification for [accountId] at [resetAtEpochMs]. */
         fun schedule(context: Context, accountId: String, label: String, resetAtEpochMs: Long) {
             val delay = resetAtEpochMs - System.currentTimeMillis()
             if (delay <= 0L) return

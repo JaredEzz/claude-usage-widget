@@ -3,14 +3,13 @@ package com.usage.claudewidget.widget
 object TimeFmt {
     const val FIVE_HOUR_MS = 5L * 60 * 60 * 1000
     const val SEVEN_DAY_MS = 7L * 24 * 60 * 60 * 1000
+    const val THIRTY_DAY_MS = 30L * 24 * 60 * 60 * 1000
 
     /**
-     * How far into a rolling window we are, as a percent, given its fixed [windowMs] duration
-     * and the [resetEpochMs] it next resets at. Lets you compare against [utilization] to see
-     * whether usage is running ahead of or behind the pace of the window itself.
+     * How far into a rolling window we are, as a percent (0..100), or -1 when unknown.
      */
     fun elapsedPct(resetEpochMs: Long, windowMs: Long, now: Long = System.currentTimeMillis()): Int {
-        if (resetEpochMs <= 0L) return 0
+        if (resetEpochMs <= 0L || windowMs <= 0L) return -1
         val remainingMs = (resetEpochMs - now).coerceIn(0, windowMs)
         val elapsedMs = windowMs - remainingMs
         return ((elapsedMs.toDouble() / windowMs) * 100).roundToIntSafe()
@@ -18,7 +17,7 @@ object TimeFmt {
 
     private fun Double.roundToIntSafe(): Int = Math.round(this).toInt().coerceIn(0, 100)
 
-    /** "resets in" value, e.g. "3h 12m", "5d 2h", "<1m", or "-" if unknown. */
+    /** Compact relative reset countdown, e.g. "3h 12m", "5d 2h", "<1m", or "-" if unknown. */
     fun resetsIn(resetEpochMs: Long, now: Long = System.currentTimeMillis()): String {
         if (resetEpochMs <= 0L) return "-"
         var s = (resetEpochMs - now) / 1000
@@ -37,10 +36,10 @@ object TimeFmt {
     /** Snapshot is considered stale once older than ~2 refresh cycles. */
     fun isStale(fetchedAt: Long, now: Long = System.currentTimeMillis()): Boolean {
         if (fetchedAt <= 0L) return true
-        return now - fetchedAt > 31 * 60 * 1000L // > 31 min
+        return now - fetchedAt > 31 * 60 * 1000L
     }
 
-    /** Wall-clock reset time in the device's local timezone, e.g. "5:27pm", or "" if unknown. */
+    /** Wall-clock reset time in local timezone, e.g. "5:27pm", or "" if unknown. */
     fun resetsAtClock(resetEpochMs: Long): String {
         if (resetEpochMs <= 0L) return ""
         val zdt = java.time.Instant.ofEpochMilli(resetEpochMs).atZone(java.time.ZoneId.systemDefault())
@@ -49,11 +48,11 @@ object TimeFmt {
         return "%d:%02d%s".format(hour12, zdt.minute, ampm)
     }
 
-    /** Combined "5:27pm · resets in 3h 52m" (or "reset at 5:27pm" once past), or "-" if unknown. */
+    /** Combined "5:27pm · resets in 3h 52m" (or "reset at 5:27pm"), or "-" if unknown. */
     fun resetsSummary(resetEpochMs: Long, now: Long = System.currentTimeMillis()): String {
         val clock = resetsAtClock(resetEpochMs)
         if (clock.isEmpty()) return "-"
         val relative = resetsIn(resetEpochMs, now)
-        return if (relative == "now") "reset at $clock" else "$clock · resets in $relative"
+        return if (relative == "now") "reset at $clock" else "$clock · $relative"
     }
 }

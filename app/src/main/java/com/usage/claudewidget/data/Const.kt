@@ -5,6 +5,17 @@ object Const {
         return String(ByteArray(bytes.size) { i -> (bytes[i].toInt() xor key.toInt()).toByte() }, Charsets.UTF_8)
     }
 
+    // ---- Claude (claude.ai web session) ----
+    const val BASE = "https://claude.ai"
+    const val ORGS_URL = "$BASE/api/organizations"
+    fun usageUrl(orgId: String) = "$BASE/api/organizations/$orgId/usage"
+    const val LOGIN_URL = "$BASE/login"
+    const val CHALLENGE_URL = "$BASE/new"
+    const val COOKIE_SESSION = "sessionKey"
+    const val COOKIE_CF = "cf_clearance"
+    const val COOKIE_LAST_ORG = "lastActiveOrg"
+
+    // ---- Antigravity (Google Cloud Code OAuth) ----
     val GOOGLE_CLIENT_ID: String by lazy {
         deobfuscate(byteArrayOf(0x1b, 0x1a, 0x1d, 0x1b, 0x1a, 0x1a, 0x1c, 0x1a, 0x1c, 0x1a, 0x1f, 0x13, 0x1b, 0x07, 0x5e, 0x47, 0x42, 0x59, 0x59, 0x43, 0x44, 0x18, 0x42, 0x18, 0x1b, 0x46, 0x49, 0x58, 0x4f, 0x18, 0x19, 0x1f, 0x5c, 0x5e, 0x45, 0x46, 0x45, 0x40, 0x42, 0x1e, 0x4d, 0x1e, 0x1a, 0x19, 0x4f, 0x5a, 0x04, 0x4b, 0x5a, 0x5a, 0x59, 0x04, 0x4d, 0x45, 0x45, 0x4d, 0x46, 0x4f, 0x5f, 0x59, 0x4f, 0x58, 0x49, 0x45, 0x44, 0x5e, 0x4f, 0x44, 0x5e, 0x04, 0x49, 0x45, 0x47))
     }
@@ -18,22 +29,29 @@ object Const {
         "https://www.googleapis.com/auth/cloud-platform",
         "https://www.googleapis.com/auth/userinfo.email",
     )
-
     const val CLOUDCODE_BASE = "https://cloudcode-pa.googleapis.com"
     const val LOAD_CODE_ASSIST_URL = "$CLOUDCODE_BASE/v1internal:loadCodeAssist"
     const val QUOTA_SUMMARY_URL = "$CLOUDCODE_BASE/v1internal:retrieveUserQuotaSummary"
-    const val USER_AGENT = "antigravity"
+    const val MODELS_URL = "$CLOUDCODE_BASE/v1internal:fetchAvailableModels"
+    const val AGY_USER_AGENT = "antigravity"
 
-    // Legacy Claude endpoints (optional fallback)
-    const val BASE = "https://claude.ai"
-    const val ORGS_URL = "$BASE/api/organizations"
-    fun usageUrl(orgId: String) = "$BASE/api/organizations/$orgId/usage"
-    const val LOGIN_URL = "$BASE/login"
-    const val CHALLENGE_URL = "$BASE/new"
-    const val COOKIE_SESSION = "sessionKey"
-    const val COOKIE_CF = "cf_clearance"
-    const val COOKIE_LAST_ORG = "lastActiveOrg"
+    // ---- OpenCode Go ----
+    const val OPENCODE_USAGE_URL = "https://opencode.ai/zen/go/v1/usage"
+    const val OPENCODE_USER_AGENT = "opencode/1.0"
 
+    // ---- ChatGPT / Codex (OpenAI OAuth 2.0 PKCE + wham/usage) ----
+    const val CODEX_CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"
+    const val CODEX_AUTH_URL = "https://auth.openai.com/oauth/authorize"
+    const val CODEX_TOKEN_URL = "https://auth.openai.com/oauth/token"
+    const val CODEX_REDIRECT_PORT = 1455
+    const val CODEX_REDIRECT_URI = "http://localhost:$CODEX_REDIRECT_PORT/auth/callback"
+    const val CODEX_SCOPES = "openid profile email offline_access"
+    const val CODEX_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage"
+    const val CODEX_USER_AGENT = "codex-cli/0.1"
+
+    // ---- Widget & Background Refresh ----
     const val REFRESH_INTERVAL_MIN = 15L
-    const val WORK_NAME = "antigravity-usage-refresh"
+    const val WORK_NAME = "ai-usage-refresh"
+    /** Special widget binding value: render all currently toggled-on accounts together. */
+    const val WIDGET_BIND_ALL = "__ALL__"
 }
