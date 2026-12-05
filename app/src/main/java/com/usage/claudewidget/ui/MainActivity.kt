@@ -56,12 +56,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.usage.claudewidget.auth.LoginActivity
 import com.usage.claudewidget.data.Account
 import com.usage.claudewidget.data.AccountStorage
@@ -175,7 +175,22 @@ private fun DashboardScreen(reAuthAccountId: String?) {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) tick++
+            if (event == Lifecycle.Event.ON_RESUME) {
+                tick++
+                // If any enabled account had a transient warning or is stale, silently refresh it on open.
+                scope.launch {
+                    val staleOrErrored = storage.enabledAccounts().filter { acct ->
+                        storage.lastError(acct.id) != null || TimeFmt.isStale(storage.fetchedAt(acct.id))
+                    }
+                    if (staleOrErrored.isNotEmpty()) {
+                        for (acct in staleOrErrored) {
+                            UsageRepository(context, acct.id).refresh()
+                        }
+                        UsageWidget.updateAll(context)
+                        tick++
+                    }
+                }
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -285,6 +300,7 @@ private fun DashboardScreen(reAuthAccountId: String?) {
         items(accounts, key = { it.id }) { account ->
             AccountCard(
                 account = account,
+                refreshGen = tick,
                 storage = storage,
                 onToggleEnabled = { setAccountEnabled(account, it) },
                 onRefresh = {
@@ -353,6 +369,7 @@ private fun ProviderConnectButton(provider: Provider, modifier: Modifier, onClic
 @Composable
 private fun AccountCard(
     account: Account,
+    refreshGen: Int,
     storage: AccountStorage,
     onToggleEnabled: (Boolean) -> Unit,
     onRefresh: () -> Unit,
@@ -362,12 +379,16 @@ private fun AccountCard(
 ) {
     val now = System.currentTimeMillis()
     val accent = providerColor(account.provider.accentKey)
-    val needsLogin = !storage.isLoggedIn(account.id) || storage.authState(account.id) == AuthState.NEEDS_LOGIN
-    val meters = storage.loadMeters(account.id)
-    val subtitle = storage.subtitle(account.id)
-    val lastError = storage.lastError(account.id)
-    val notifyEnabled = storage.notifyOnReset(account.id)
-    val agyModels = if (account.provider == Provider.ANTIGRAVITY) storage.loadModelQuotas(account.id) else emptyList()
+    val needsLogin = remember(refreshGen, account.id) {
+        !storage.isLoggedIn(account.id) || storage.authState(account.id) == AuthState.NEEDS_LOGIN
+    }
+    val meters = remember(refreshGen, account.id) { storage.loadMeters(account.id) }
+    val subtitle = remember(refreshGen, account.id) { storage.subtitle(account.id) }
+    val lastError = remember(refreshGen, account.id) { storage.lastError(account.id) }
+    val notifyEnabled = remember(refreshGen, account.id) { storage.notifyOnReset(account.id) }
+    val agyModels = remember(refreshGen, account.id) {
+        if (account.provider == Provider.ANTIGRAVITY) storage.loadModelQuotas(account.id) else emptyList()
+    }
     var showModels by remember { mutableStateOf(false) }
 
     Surface(

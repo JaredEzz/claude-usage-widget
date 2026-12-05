@@ -161,10 +161,23 @@ class UsageRepository(private val context: Context, private val accountId: Strin
     // 2. ANTIGRAVITY (Google Cloud Code OAuth)
     // =========================================================================
 
+    private sealed interface TokenResult {
+        data class Ok(val token: String) : TokenResult
+        data class Expired(val reason: String) : TokenResult
+        data class Transient(val reason: String) : TokenResult
+    }
+
     private fun refreshAntigravity(): FetchResult {
-        var token = getValidAgyAccessToken() ?: run {
-            storage.setLastError(accountId, "Google token expired")
-            return FetchResult.NeedsLogin
+        var token = when (val tr = getValidAgyAccessToken()) {
+            is TokenResult.Ok -> tr.token
+            is TokenResult.Expired -> {
+                storage.setLastError(accountId, tr.reason)
+                return FetchResult.NeedsLogin
+            }
+            is TokenResult.Transient -> {
+                storage.setLastError(accountId, tr.reason)
+                return FetchResult.Soft(tr.reason)
+            }
         }
 
         var projectId = storage.agyProjectId(accountId)
@@ -177,13 +190,23 @@ class UsageRepository(private val context: Context, private val accountId: Strin
         var summaryResult = fetchAgyQuotaSummary(token, projectId, now)
         if (summaryResult is AgySummaryResult.Unauthorized) {
             val refreshTok = storage.agyRefreshToken(accountId)
-            val refreshed = if (!refreshTok.isNullOrBlank()) refreshAgyAccessToken(refreshTok) else null
-            if (refreshed != null) {
-                token = refreshed
-                summaryResult = fetchAgyQuotaSummary(token, projectId, now)
-            } else {
-                storage.setLastError(accountId, "Google auth rejected")
+            if (refreshTok.isNullOrBlank()) {
+                storage.setLastError(accountId, "Google token missing — tap Re-auth")
                 return FetchResult.NeedsLogin
+            }
+            when (val tr = refreshAgyAccessToken(refreshTok)) {
+                is TokenResult.Ok -> {
+                    token = tr.token
+                    summaryResult = fetchAgyQuotaSummary(token, projectId, now)
+                }
+                is TokenResult.Expired -> {
+                    storage.setLastError(accountId, tr.reason)
+                    return FetchResult.NeedsLogin
+                }
+                is TokenResult.Transient -> {
+                    storage.setLastError(accountId, tr.reason)
+                    return FetchResult.Soft(tr.reason)
+                }
             }
         }
 
@@ -227,17 +250,22 @@ class UsageRepository(private val context: Context, private val accountId: Strin
         data class Soft(val reason: String) : AgySummaryResult
     }
 
-    private fun getValidAgyAccessToken(): String? {
+    private fun getValidAgyAccessToken(): TokenResult {
         val current = storage.agyAccessToken(accountId)
         val expiresAt = storage.agyTokenExpiresAt(accountId)
         if (!current.isNullOrBlank() && expiresAt > System.currentTimeMillis() + 60_000L) {
-            return current
+            return TokenResult.Ok(current)
         }
-        val refreshToken = storage.agyRefreshToken(accountId) ?: return null
+        val refreshToken = storage.agyRefreshToken(accountId)
+        if (refreshToken.isNullOrBlank()) {
+            // If we have a seeded access token without a refresh token, try using it directly.
+            return if (!current.isNullOrBlank()) TokenResult.Ok(current)
+            else TokenResult.Expired("Google token missing — tap Re-auth")
+        }
         return refreshAgyAccessToken(refreshToken)
     }
 
-    private fun refreshAgyAccessToken(refreshToken: String): String? {
+    private fun refreshAgyAccessToken(refreshToken: String): TokenResult {
         val form = FormBody.Builder()
             .add("client_id", Const.GOOGLE_CLIENT_ID)
             .add("client_secret", Const.GOOGLE_CLIENT_SECRET)
@@ -247,18 +275,34 @@ class UsageRepository(private val context: Context, private val accountId: Strin
         val req = Request.Builder().url(Const.GOOGLE_TOKEN_URL).post(form).build()
         return try {
             client.newCall(req).execute().use { resp ->
-                if (resp.code != 200) return null
-                val json = JSONObject(resp.body?.string().orEmpty())
-                val newTok = json.optString("access_token")
-                val expiresIn = json.optLong("expires_in", 3600L)
-                if (newTok.isNotBlank()) {
-                    storage.setAgyAccessToken(accountId, newTok)
-                    storage.setAgyTokenExpiresAt(accountId, System.currentTimeMillis() + expiresIn * 1000L)
-                    newTok
-                } else null
+                val body = resp.body?.string().orEmpty()
+                when (resp.code) {
+                    200 -> {
+                        val json = JSONObject(body)
+                        val newTok = json.optString("access_token")
+                        val expiresIn = json.optLong("expires_in", 3600L)
+                        if (newTok.isNotBlank()) {
+                            storage.setAgyAccessToken(accountId, newTok)
+                            storage.setAgyTokenExpiresAt(accountId, System.currentTimeMillis() + expiresIn * 1000L)
+                            TokenResult.Ok(newTok)
+                        } else {
+                            TokenResult.Transient("Google OAuth empty token")
+                        }
+                    }
+                    400, 401, 403 -> {
+                        val err = try { JSONObject(body).optString("error", "") } catch (_: Exception) { "" }
+                        if (err == "invalid_grant" || err == "invalid_client" || err == "unauthorized_client" || resp.code == 401) {
+                            TokenResult.Expired("Google session revoked ($err) — tap Re-auth")
+                        } else {
+                            TokenResult.Transient("Google OAuth HTTP ${resp.code}")
+                        }
+                    }
+                    429 -> TokenResult.Transient("rate-limit")
+                    else -> TokenResult.Transient("Google OAuth HTTP ${resp.code}")
+                }
             }
-        } catch (_: Exception) {
-            null
+        } catch (e: Exception) {
+            TokenResult.Transient(e.message ?: "network error")
         }
     }
 
@@ -388,32 +432,51 @@ class UsageRepository(private val context: Context, private val accountId: Strin
     // =========================================================================
 
     private fun refreshCodex(): FetchResult {
-        val token = getValidCodexAccessToken() ?: run {
-            storage.setLastError(accountId, "ChatGPT token expired")
-            return FetchResult.NeedsLogin
+        val token = when (val tr = getValidCodexAccessToken()) {
+            is TokenResult.Ok -> tr.token
+            is TokenResult.Expired -> {
+                storage.setLastError(accountId, tr.reason)
+                return FetchResult.NeedsLogin
+            }
+            is TokenResult.Transient -> {
+                storage.setLastError(accountId, tr.reason)
+                return FetchResult.Soft(tr.reason)
+            }
         }
         val first = fetchCodexUsage(token)
         if (first is FetchResult.NeedsLogin) {
             val refreshTok = storage.codexRefreshToken(accountId)
-            val refreshed = if (!refreshTok.isNullOrBlank()) refreshCodexAccessToken(refreshTok) else null
-            if (refreshed != null) {
-                return fetchCodexUsage(refreshed)
+            if (refreshTok.isNullOrBlank()) return first
+            return when (val tr = refreshCodexAccessToken(refreshTok)) {
+                is TokenResult.Ok -> fetchCodexUsage(tr.token)
+                is TokenResult.Expired -> {
+                    storage.setLastError(accountId, tr.reason)
+                    FetchResult.NeedsLogin
+                }
+                is TokenResult.Transient -> {
+                    storage.setLastError(accountId, tr.reason)
+                    FetchResult.Soft(tr.reason)
+                }
             }
         }
         return first
     }
 
-    private fun getValidCodexAccessToken(): String? {
+    private fun getValidCodexAccessToken(): TokenResult {
         val current = storage.codexAccessToken(accountId)
         val expiresAt = storage.codexTokenExpiresAt(accountId)
         if (!current.isNullOrBlank() && (expiresAt <= 0L || expiresAt > System.currentTimeMillis() + 60_000L)) {
-            return current
+            return TokenResult.Ok(current)
         }
-        val refreshToken = storage.codexRefreshToken(accountId) ?: return null
+        val refreshToken = storage.codexRefreshToken(accountId)
+        if (refreshToken.isNullOrBlank()) {
+            return if (!current.isNullOrBlank()) TokenResult.Ok(current)
+            else TokenResult.Expired("ChatGPT token missing — tap Re-auth")
+        }
         return refreshCodexAccessToken(refreshToken)
     }
 
-    private fun refreshCodexAccessToken(refreshToken: String): String? {
+    private fun refreshCodexAccessToken(refreshToken: String): TokenResult {
         val form = FormBody.Builder()
             .add("grant_type", "refresh_token")
             .add("refresh_token", refreshToken)
@@ -426,26 +489,40 @@ class UsageRepository(private val context: Context, private val accountId: Strin
             .build()
         return try {
             client.newCall(req).execute().use { resp ->
-                if (resp.code != 200) return null
-                val json = JSONObject(resp.body?.string().orEmpty())
-                val newAccess = json.optString("access_token")
-                val newRefresh = json.optString("refresh_token")
-                val idToken = json.optString("id_token")
-                val expiresIn = json.optLong("expires_in", 3600L)
-                if (newAccess.isBlank()) return null
-                storage.setCodexAccessToken(accountId, newAccess)
-                // OpenAI rotates refresh tokens — always persist the new one if present!
-                if (newRefresh.isNotBlank()) storage.setCodexRefreshToken(accountId, newRefresh)
-                storage.setCodexTokenExpiresAt(accountId, System.currentTimeMillis() + expiresIn * 1000L)
-                JwtUtil.extractCodexAccountId(idToken, newAccess)?.let { storage.setCodexAccountId(accountId, it) }
-                JwtUtil.extractEmail(idToken, newAccess)?.let {
-                    storage.setCodexEmail(accountId, it)
-                    storage.setLabel(accountId, it)
+                val body = resp.body?.string().orEmpty()
+                when (resp.code) {
+                    200 -> {
+                        val json = JSONObject(body)
+                        val newAccess = json.optString("access_token")
+                        val newRefresh = json.optString("refresh_token")
+                        val idToken = json.optString("id_token")
+                        val expiresIn = json.optLong("expires_in", 3600L)
+                        if (newAccess.isBlank()) return TokenResult.Transient("ChatGPT OAuth empty token")
+                        storage.setCodexAccessToken(accountId, newAccess)
+                        // OpenAI rotates refresh tokens — always persist the new one if present!
+                        if (newRefresh.isNotBlank()) storage.setCodexRefreshToken(accountId, newRefresh)
+                        storage.setCodexTokenExpiresAt(accountId, System.currentTimeMillis() + expiresIn * 1000L)
+                        JwtUtil.extractCodexAccountId(idToken, newAccess)?.let { storage.setCodexAccountId(accountId, it) }
+                        JwtUtil.extractEmail(idToken, newAccess)?.let {
+                            storage.setCodexEmail(accountId, it)
+                            storage.setLabel(accountId, it)
+                        }
+                        TokenResult.Ok(newAccess)
+                    }
+                    400, 401, 403 -> {
+                        val err = try { JSONObject(body).optString("error", "") } catch (_: Exception) { "" }
+                        if (err == "invalid_grant" || resp.code == 401) {
+                            TokenResult.Expired("ChatGPT session expired ($err) — tap Re-auth")
+                        } else {
+                            TokenResult.Transient("ChatGPT OAuth HTTP ${resp.code}")
+                        }
+                    }
+                    429 -> TokenResult.Transient("rate-limit")
+                    else -> TokenResult.Transient("ChatGPT OAuth HTTP ${resp.code}")
                 }
-                newAccess
             }
-        } catch (_: Exception) {
-            null
+        } catch (e: Exception) {
+            TokenResult.Transient(e.message ?: "network error")
         }
     }
 

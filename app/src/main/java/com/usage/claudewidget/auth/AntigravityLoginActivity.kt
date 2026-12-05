@@ -109,6 +109,7 @@ class AntigravityLoginActivity : ComponentActivity() {
         storage.setAgyRefreshToken(accountId, seedRefresh)
         intent.getStringExtra(LoginActivity.EXTRA_SEED_ACCESS_TOKEN)?.takeIf { it.isNotBlank() }?.let {
             storage.setAgyAccessToken(accountId, it)
+            storage.setAgyTokenExpiresAt(accountId, System.currentTimeMillis() + 30L * 60_000L)
         }
         intent.getStringExtra(LoginActivity.EXTRA_SEED_PROJECT_ID)?.takeIf { it.isNotBlank() }?.let {
             storage.setAgyProjectId(accountId, it)
