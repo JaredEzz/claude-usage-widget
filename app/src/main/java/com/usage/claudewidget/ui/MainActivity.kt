@@ -387,7 +387,9 @@ private fun AccountCard(
     val lastError = remember(refreshGen, account.id) { storage.lastError(account.id) }
     val notifyEnabled = remember(refreshGen, account.id) { storage.notifyOnReset(account.id) }
     val agyModels = remember(refreshGen, account.id) {
-        if (account.provider == Provider.ANTIGRAVITY) storage.loadModelQuotas(account.id) else emptyList()
+        if (account.provider == Provider.ANTIGRAVITY) {
+            storage.loadModelQuotas(account.id).filter { it.family == ModelFamily.GEMINI }
+        } else emptyList()
     }
     var showModels by remember { mutableStateOf(false) }
 

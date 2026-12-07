@@ -29,11 +29,11 @@ object Const {
         "https://www.googleapis.com/auth/cloud-platform",
         "https://www.googleapis.com/auth/userinfo.email",
     )
-    const val CLOUDCODE_BASE = "https://cloudcode-pa.googleapis.com"
+    const val CLOUDCODE_BASE = "https://daily-cloudcode-pa.googleapis.com"
     const val LOAD_CODE_ASSIST_URL = "$CLOUDCODE_BASE/v1internal:loadCodeAssist"
     const val QUOTA_SUMMARY_URL = "$CLOUDCODE_BASE/v1internal:retrieveUserQuotaSummary"
     const val MODELS_URL = "$CLOUDCODE_BASE/v1internal:fetchAvailableModels"
-    const val AGY_USER_AGENT = "antigravity"
+    const val AGY_USER_AGENT = "antigravity/hub/2.24.0 (aidev_client; os_type=android; arch=arm64; cl=963137146)"
 
     // ---- OpenCode Go ----
     const val OPENCODE_USAGE_URL = "https://opencode.ai/zen/go/v1/usage"

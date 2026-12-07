@@ -147,8 +147,7 @@ data class AntigravitySnapshot(
 ) {
     /** Primary 5h reset time (for optional reset notifications). */
     val primaryFiveHourReset: Long
-        get() = listOfNotNull(claude5h?.resetsAtEpochMs, gemini5h?.resetsAtEpochMs)
-            .firstOrNull { it > 0L } ?: 0L
+        get() = gemini5h?.resetsAtEpochMs?.takeIf { it > 0L } ?: 0L
 
     fun toMeters(): List<UsageMeter> = buildList {
         gemini5h?.let {
@@ -157,60 +156,38 @@ data class AntigravitySnapshot(
         geminiWeekly?.let {
             add(UsageMeter("Gem 1W", it.utilization, TimeFmt.SEVEN_DAY_MS, it.resetsAtEpochMs, "gemini"))
         }
-        claude5h?.let {
-            add(UsageMeter("Cld 5H", it.utilization, TimeFmt.FIVE_HOUR_MS, it.resetsAtEpochMs, "claude"))
-        }
-        claudeWeekly?.let {
-            add(UsageMeter("Cld 1W", it.utilization, TimeFmt.SEVEN_DAY_MS, it.resetsAtEpochMs, "claude"))
-        }
     }
 
     /**
-     * Google's retrieveUserQuotaSummary sometimes omits Gemini buckets (returning only 3p/Claude)
-     * or omits resetTime on unused 100%-remaining buckets. Backfill missing windows from
-     * fetchAvailableModels so Gemini quota is always shown accurately.
+     * Backfill missing Gemini windows from fetchAvailableModels if retrieveUserQuotaSummary
+     * omits them or omits resetTime on an unused 100%-remaining 5h bucket.
      */
     fun mergeWithModels(models: List<ModelQuota>, now: Long): AntigravitySnapshot {
         if (models.isEmpty()) return this
 
         var g5h = gemini5h
         var gwk = geminiWeekly
-        var c5h = claude5h
-        var cwk = claudeWeekly
 
-        if (g5h == null && gwk == null) {
-            val geminiModels = models.filter { it.family == ModelFamily.GEMINI && !it.autocompleteOnly }
-                .ifEmpty { models.filter { it.family == ModelFamily.GEMINI } }
-            val worst = geminiModels.minByOrNull { it.remainingPct }
-            if (worst != null) {
-                val used = (100f - worst.remainingPct).coerceIn(0f, 100f)
-                val win = Window(used, worst.resetsAtEpochMs)
-                val untilResetMs = worst.resetsAtEpochMs - now
-                if (untilResetMs > 6L * 3600_000L) {
-                    gwk = win
-                } else {
-                    g5h = win
-                }
-            }
-        }
+        val geminiModels = models.filter { it.family == ModelFamily.GEMINI && !it.autocompleteOnly }
+            .ifEmpty { models.filter { it.family == ModelFamily.GEMINI } }
+        val worst = geminiModels.minByOrNull { it.remainingPct }
 
-        val claudeModels = models.filter { it.family == ModelFamily.CLAUDE }
-        val worstClaude = claudeModels.minByOrNull { it.remainingPct }
-        if (c5h == null && cwk == null && worstClaude != null) {
-            val used = (100f - worstClaude.remainingPct).coerceIn(0f, 100f)
-            val win = Window(used, worstClaude.resetsAtEpochMs)
-            if (worstClaude.resetsAtEpochMs - now > 6L * 3600_000L) {
-                cwk = win
+        if (g5h == null && gwk == null && worst != null) {
+            val used = (100f - worst.remainingPct).coerceIn(0f, 100f)
+            val win = Window(used, worst.resetsAtEpochMs)
+            val untilResetMs = worst.resetsAtEpochMs - now
+            if (untilResetMs > 6L * 3600_000L) {
+                gwk = win
             } else {
-                c5h = win
+                g5h = win
             }
-        } else if (c5h != null && c5h.resetsAtEpochMs <= 0L && worstClaude != null && worstClaude.resetsAtEpochMs > 0L) {
-            if (worstClaude.resetsAtEpochMs - now <= 6L * 3600_000L) {
-                c5h = c5h.copy(resetsAtEpochMs = worstClaude.resetsAtEpochMs)
+        } else if (g5h != null && g5h.resetsAtEpochMs <= 0L && worst != null && worst.resetsAtEpochMs > 0L) {
+            if (worst.resetsAtEpochMs - now <= 6L * 3600_000L) {
+                g5h = g5h.copy(resetsAtEpochMs = worst.resetsAtEpochMs)
             }
         }
 
-        return copy(gemini5h = g5h, geminiWeekly = gwk, claude5h = c5h, claudeWeekly = cwk)
+        return copy(gemini5h = g5h, geminiWeekly = gwk, claude5h = null, claudeWeekly = null)
     }
 
     companion object {
@@ -219,40 +196,32 @@ data class AntigravitySnapshot(
             val groups = root.optJSONArray("groups") ?: JSONArray()
             var gemini5h: Window? = null
             var geminiWeekly: Window? = null
-            var claude5h: Window? = null
-            var claudeWeekly: Window? = null
 
             for (i in 0 until groups.length()) {
                 val group = groups.optJSONObject(i) ?: continue
                 val displayName = group.optString("displayName", "")
-                val isGemini = displayName.contains("Gemini", ignoreCase = true)
-                val isClaude = displayName.contains("Claude", ignoreCase = true) ||
-                    displayName.contains("GPT", ignoreCase = true) ||
-                    displayName.contains("3p", ignoreCase = true)
+                val isGeminiGroup = displayName.contains("Gemini", ignoreCase = true) ||
+                    displayName.contains("Google", ignoreCase = true)
 
                 val buckets = group.optJSONArray("buckets") ?: JSONArray()
                 for (j in 0 until buckets.length()) {
                     val bucket = buckets.optJSONObject(j) ?: continue
                     val windowType = bucket.optString("window", "")
                     val bucketId = bucket.optString("bucketId", "")
+                    val isGeminiBucket = bucketId.startsWith("gemini-", ignoreCase = true) ||
+                        (isGeminiGroup && !bucketId.startsWith("3p-", ignoreCase = true))
+                    if (!isGeminiBucket) continue
+
                     val remFrac = bucket.optDouble("remainingFraction", 1.0).toFloat()
                     val util = ((1.0f - remFrac) * 100f).coerceIn(0f, 100f)
                     val resetTime = bucket.optString("resetTime", "")
                     val resetEpochMs = if (resetTime.isNotBlank()) Iso8601.toEpochMs(resetTime) else 0L
                     val win = Window(util, resetEpochMs)
 
-                    if (isGemini) {
-                        if (windowType == "5h" || bucketId.contains("5h")) {
-                            gemini5h = win
-                        } else if (windowType == "weekly" || bucketId.contains("weekly")) {
-                            geminiWeekly = win
-                        }
-                    } else if (isClaude) {
-                        if (windowType == "5h" || bucketId.contains("5h")) {
-                            claude5h = win
-                        } else if (windowType == "weekly" || bucketId.contains("weekly")) {
-                            claudeWeekly = win
-                        }
+                    if (windowType == "5h" || bucketId.contains("5h")) {
+                        gemini5h = win
+                    } else if (windowType == "weekly" || bucketId.contains("weekly")) {
+                        geminiWeekly = win
                     }
                 }
             }
@@ -260,8 +229,8 @@ data class AntigravitySnapshot(
             return AntigravitySnapshot(
                 gemini5h = gemini5h,
                 geminiWeekly = geminiWeekly,
-                claude5h = claude5h,
-                claudeWeekly = claudeWeekly,
+                claude5h = null,
+                claudeWeekly = null,
                 fetchedAtEpochMs = now,
             )
         }
