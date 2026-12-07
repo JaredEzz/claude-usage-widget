@@ -12,9 +12,12 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,17 +27,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -54,10 +59,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -81,24 +86,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         val reAuthId = intent?.getStringExtra(LoginActivity.EXTRA_ACCOUNT_ID)
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+            UsageAppTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
                     DashboardScreen(reAuthAccountId = reAuthId)
                 }
             }
         }
     }
-}
-
-private fun providerColor(accentKey: String): Color = when (accentKey) {
-    "claude" -> Color(0xFFF97316)
-    "gemini", "agy" -> Color(0xFF3B82F6)
-    "opencode" -> Color(0xFF14B8A6)
-    "codex" -> Color(0xFF10B981)
-    "gpt" -> Color(0xFF22C55E)
-    else -> Color(0xFFD97757)
 }
 
 @Composable
@@ -177,7 +177,6 @@ private fun DashboardScreen(reAuthAccountId: String?) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 tick++
-                // If any enabled account had a transient warning or is stale, silently refresh it on open.
                 scope.launch {
                     val staleOrErrored = storage.enabledAccounts().filter { acct ->
                         storage.lastError(acct.id) != null || TimeFmt.isStale(storage.fetchedAt(acct.id))
@@ -201,7 +200,7 @@ private fun DashboardScreen(reAuthAccountId: String?) {
             onDismissRequest = { confirmDisconnect = null },
             title = { Text("Disconnect ${acct.provider.displayName}?") },
             text = {
-                Text("This deletes saved credentials for ${acct.label}. To pause it without signing out, use the toggle switch instead.")
+                Text("Deletes saved credentials for ${acct.label}. To pause without signing out, toggle the switch instead.")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -219,26 +218,38 @@ private fun DashboardScreen(reAuthAccountId: String?) {
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column {
-                    Text("AI Usage", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "Keep providers connected · toggle active ones on",
+                        "AI USAGE",
+                        style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 1.sp),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "Toggle active providers for home widget",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                Spacer(Modifier.width(12.dp))
                 FilledTonalButton(
                     enabled = !refreshingAll && accounts.any { it.enabled },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     onClick = {
                         scope.launch {
                             refreshingAll = true
@@ -251,7 +262,10 @@ private fun DashboardScreen(reAuthAccountId: String?) {
                         }
                     },
                 ) {
-                    Text(if (refreshingAll) "…" else "Refresh")
+                    Text(
+                        if (refreshingAll) "Sync…" else "Refresh",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
             }
         }
@@ -259,17 +273,20 @@ private fun DashboardScreen(reAuthAccountId: String?) {
         if (hasPinnedWidget) {
             item {
                 Surface(
-                    tonalElevation = 2.dp,
-                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            "Home widget is pinned to 1 account",
+                            "Widget pinned to 1 account",
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f),
                         )
@@ -280,7 +297,7 @@ private fun DashboardScreen(reAuthAccountId: String?) {
                             tick++
                             scope.launch { UsageWidget.updateAll(context) }
                         }) {
-                            Text("Show all active")
+                            Text("Show all")
                         }
                     }
                 }
@@ -289,11 +306,19 @@ private fun DashboardScreen(reAuthAccountId: String?) {
 
         if (accounts.isEmpty()) {
             item {
-                Text(
-                    "No providers connected yet. Connect Claude, Antigravity, OpenCode Go, or ChatGPT / Codex below.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        "No providers connected yet. Connect Claude, Antigravity, OpenCode Go, or ChatGPT / Codex below.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
             }
         }
 
@@ -317,13 +342,13 @@ private fun DashboardScreen(reAuthAccountId: String?) {
         }
 
         item {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
-                "Connect provider",
-                style = MaterialTheme.typography.titleSmall,
+                "ADD PROVIDER",
+                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp),
             )
-            Spacer(Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -347,9 +372,14 @@ private fun DashboardScreen(reAuthAccountId: String?) {
             if (!pm.isIgnoringBatteryOptimizations(context.packageName)) {
                 OutlinedButton(
                     onClick = { requestBatteryExemption(context) },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Disable battery optimization (keeps widget fresh)")
+                    Text(
+                        "Disable battery optimization",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
             }
         }
@@ -358,11 +388,23 @@ private fun DashboardScreen(reAuthAccountId: String?) {
 
 @Composable
 private fun ProviderConnectButton(provider: Provider, modifier: Modifier, onClick: () -> Unit) {
-    val accent = providerColor(provider.accentKey)
-    OutlinedButton(onClick = onClick, modifier = modifier) {
+    val dark = isSystemInDarkTheme()
+    val accent = AppPalette.accent(provider.accentKey, dark)
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+    ) {
         Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(accent))
-        Spacer(Modifier.width(6.dp))
-        Text("+ ${provider.shortName}", maxLines = 1)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            provider.shortName,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
     }
 }
 
@@ -378,7 +420,8 @@ private fun AccountCard(
     onDisconnect: () -> Unit,
 ) {
     val now = System.currentTimeMillis()
-    val accent = providerColor(account.provider.accentKey)
+    val dark = isSystemInDarkTheme()
+    val accent = AppPalette.accent(account.provider.accentKey, dark)
     val needsLogin = remember(refreshGen, account.id) {
         !storage.isLoggedIn(account.id) || storage.authState(account.id) == AuthState.NEEDS_LOGIN
     }
@@ -394,13 +437,14 @@ private fun AccountCard(
     var showModels by remember { mutableStateOf(false) }
 
     Surface(
-        tonalElevation = if (account.enabled) 3.dp else 1.dp,
-        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (account.enabled) 1f else 0.65f),
+            .alpha(if (account.enabled) 1f else 0.6f),
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -409,22 +453,23 @@ private fun AccountCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(accent))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text(
-                            account.provider.displayName,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            account.provider.displayName.uppercase(),
+                            style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.8.sp),
                             color = accent,
                         )
-                        if (!subtitle.isNullOrBlank()) {
-                            Spacer(Modifier.width(6.dp))
+                        val tag = subtitle ?: if (account.provider == Provider.ANTIGRAVITY) "GEMINI" else null
+                        if (!tag.isNullOrBlank()) {
+                            Spacer(Modifier.width(8.dp))
                             Text(
-                                subtitle,
-                                style = MaterialTheme.typography.labelMedium,
+                                tag.uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.6.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         account.label,
                         style = MaterialTheme.typography.bodySmall,
@@ -434,10 +479,9 @@ private fun AccountCard(
                 Switch(checked = account.enabled, onCheckedChange = onToggleEnabled)
             }
 
-            // Status / error hint
             val statusText = when {
                 !account.enabled -> "Paused · credentials saved"
-                needsLogin -> lastError ?: "Sign-in expired — tap Re-auth"
+                needsLogin -> lastError ?: "Sign-in expired · tap Re-auth"
                 lastError != null -> "Warning: $lastError"
                 else -> null
             }
@@ -447,82 +491,99 @@ private fun AccountCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = if (needsLogin && account.enabled) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = 6.dp),
                 )
             }
 
-            // Usage meters
             if (meters.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                meters.forEach { m ->
-                    val usedInt = m.usedPct.roundToInt().coerceIn(0, 100)
-                    val elapsed = TimeFmt.elapsedPct(m.resetsAtEpochMs, m.windowDurationMs, now)
-                    val overPace = elapsed in 0..100 && usedInt > elapsed
-                    val mColor = providerColor(m.accentKey)
-                    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                m.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.width(54.dp),
-                            )
-                            Text(
-                                "$usedInt%" + if (elapsed >= 0) " / $elapsed%" else "",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (overPace) Color(0xFFE0A000) else MaterialTheme.colorScheme.onSurface,
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                TimeFmt.resetsSummary(m.resetsAtEpochMs, now),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Spacer(Modifier.height(14.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    meters.forEach { m ->
+                        val usedInt = m.usedPct.roundToInt().coerceIn(0, 100)
+                        val elapsed = TimeFmt.elapsedPct(m.resetsAtEpochMs, m.windowDurationMs, now)
+                        val overPace = elapsed in 0..100 && usedInt > elapsed
+                        val mColor = if (usedInt >= 90) AppPalette.critical(dark) else AppPalette.accent(m.accentKey, dark)
+                        val pctColor = when {
+                            usedInt >= 90 -> AppPalette.critical(dark)
+                            overPace -> AppPalette.warn(dark)
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+                        val displayLabel = if (account.provider == Provider.ANTIGRAVITY) {
+                            m.label.removePrefix("Gem ").trim()
+                        } else m.label
+
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                Text(
+                                    displayLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.width(34.dp),
+                                )
+                                Text(
+                                    "$usedInt%",
+                                    fontFamily = IbmPlexMono,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 20.sp,
+                                    color = pctColor,
+                                )
+                                if (elapsed >= 0) {
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        "/$elapsed%",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(bottom = 2.dp),
+                                    )
+                                }
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    TimeFmt.resetsCompact(m.resetsAtEpochMs, now).ifEmpty { "-" },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 2.dp),
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            PaceProgressBar(
+                                usedPct = usedInt,
+                                elapsedPct = elapsed,
+                                fillColor = mColor,
+                                barHeight = 8.dp,
                             )
                         }
-                        Spacer(Modifier.height(3.dp))
-                        LinearProgressIndicator(
-                            progress = { usedInt / 100f },
-                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
-                            color = mColor,
-                        )
                     }
                 }
             }
 
-            // Collapsible per-model list for Antigravity
             if (agyModels.isNotEmpty()) {
                 Text(
-                    if (showModels) "Hide per-model quotas (${agyModels.size}) ▲"
-                    else "Show per-model quotas (${agyModels.size}) ▼",
+                    if (showModels) "Hide Gemini models (${agyModels.size}) ▲"
+                    else "Show Gemini models (${agyModels.size}) ▼",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
-                        .padding(top = 8.dp)
+                        .padding(top = 12.dp)
                         .clickable { showModels = !showModels },
                 )
                 if (showModels) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(6.dp))
                     agyModels.forEach { mq ->
-                        val famColor = when (mq.family) {
-                            ModelFamily.CLAUDE -> providerColor("claude")
-                            ModelFamily.GEMINI -> providerColor("gemini")
-                            ModelFamily.GPT -> providerColor("gpt")
-                            ModelFamily.OTHER -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 mq.short,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = famColor,
+                                color = accent,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.width(68.dp),
+                                modifier = Modifier.width(72.dp),
                             )
                             Text(
                                 "${mq.remainingPct.roundToInt()}% left",
@@ -539,20 +600,37 @@ private fun AccountCard(
                 }
             }
 
-            // Actions row
+            HorizontalDivider(
+                modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
+                color = MaterialTheme.colorScheme.outline,
+            )
+
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    TextButton(onClick = onRefresh) { Text("Refresh") }
-                    TextButton(onClick = onReauth) {
-                        Text(if (account.provider == Provider.OPENCODE) "Edit key" else "Re-auth")
+                    TextButton(
+                        onClick = onRefresh,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    ) { Text("Refresh", style = MaterialTheme.typography.labelMedium) }
+                    TextButton(
+                        onClick = onReauth,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            if (account.provider == Provider.OPENCODE) "Key" else "Re-auth",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
                     }
-                    TextButton(onClick = onDisconnect) {
-                        Text("Remove", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    TextButton(
+                        onClick = onDisconnect,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    ) { Text("Remove", style = MaterialTheme.typography.labelMedium) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -560,7 +638,7 @@ private fun AccountCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(6.dp))
                     Switch(checked = notifyEnabled, onCheckedChange = onToggleNotify)
                 }
             }

@@ -60,8 +60,11 @@ class WidgetConfigActivity : ComponentActivity() {
         }
 
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+            com.usage.claudewidget.ui.UsageAppTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
                     ConfigScreen(onBind = ::bindAndFinish)
                 }
             }

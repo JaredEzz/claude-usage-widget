@@ -1,8 +1,6 @@
 package com.usage.claudewidget.widget
 
 import android.content.Context
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceTheme
 import androidx.glance.appwidget.GlanceAppWidget
@@ -18,13 +16,9 @@ import kotlin.math.roundToInt
 
 class UsageWidget : GlanceAppWidget() {
 
-    override val sizeMode = SizeMode.Responsive(
-        setOf(
-            DpSize(60.dp, 60.dp),    // Compact (~1x1)
-            DpSize(180.dp, 110.dp),  // Standard
-            DpSize(250.dp, 180.dp),  // Large / Multi-provider
-        )
-    )
+    // Exact launcher bounds so the Canvas renderer fills the widget's real aspect ratio
+    // with zero dead space at any home-screen grid span.
+    override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         // Always read purely from local storage (never do network I/O inside provideGlance).
@@ -66,6 +60,7 @@ class UsageWidget : GlanceAppWidget() {
                     elapsedPct = TimeFmt.elapsedPct(m.resetsAtEpochMs, m.windowDurationMs, now),
                     resets = TimeFmt.resetsIn(m.resetsAtEpochMs, now),
                     resetsFull = TimeFmt.resetsSummary(m.resetsAtEpochMs, now),
+                    resetsCompact = TimeFmt.resetsCompact(m.resetsAtEpochMs, now),
                     accentKey = m.accentKey,
                 )
             }

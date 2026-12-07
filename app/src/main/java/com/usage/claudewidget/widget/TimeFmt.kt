@@ -39,20 +39,55 @@ object TimeFmt {
         return now - fetchedAt > 31 * 60 * 1000L
     }
 
-    /** Wall-clock reset time in local timezone, e.g. "5:27pm", or "" if unknown. */
-    fun resetsAtClock(resetEpochMs: Long): String {
+    /** Wall-clock reset time in local timezone, e.g. "5:27p", or "" if unknown. */
+    fun resetsAtClock(resetEpochMs: Long, shortMeridiem: Boolean = false): String {
         if (resetEpochMs <= 0L) return ""
         val zdt = java.time.Instant.ofEpochMilli(resetEpochMs).atZone(java.time.ZoneId.systemDefault())
         val hour12 = if (zdt.hour % 12 == 0) 12 else zdt.hour % 12
-        val ampm = if (zdt.hour < 12) "am" else "pm"
+        val ampm = if (zdt.hour < 12) {
+            if (shortMeridiem) "a" else "am"
+        } else {
+            if (shortMeridiem) "p" else "pm"
+        }
         return "%d:%02d%s".format(hour12, zdt.minute, ampm)
     }
 
-    /** Combined "5:27pm · resets in 3h 52m" (or "reset at 5:27pm"), or "-" if unknown. */
+    /** Short day-of-week + clock for multi-day resets, e.g. "Sat 4:44p". */
+    private fun resetsDayClock(resetEpochMs: Long): String {
+        if (resetEpochMs <= 0L) return ""
+        val zdt = java.time.Instant.ofEpochMilli(resetEpochMs).atZone(java.time.ZoneId.systemDefault())
+        val day = zdt.dayOfWeek.getDisplayName(
+            java.time.format.TextStyle.SHORT,
+            java.util.Locale.US,
+        )
+        return "$day ${resetsAtClock(resetEpochMs, shortMeridiem = true)}"
+    }
+
+    /** Combined "5:27pm · 3h 52m" (or "Sat 4:44p · 5d 4h" for multi-day), or "-" if unknown. */
     fun resetsSummary(resetEpochMs: Long, now: Long = System.currentTimeMillis()): String {
-        val clock = resetsAtClock(resetEpochMs)
-        if (clock.isEmpty()) return "-"
+        if (resetEpochMs <= 0L) return "-"
+        val diffMs = resetEpochMs - now
         val relative = resetsIn(resetEpochMs, now)
-        return if (relative == "now") "reset at $clock" else "$clock · $relative"
+        if (relative == "now") return "resets now"
+        val stamp = if (diffMs >= 24L * 3600_000L) {
+            resetsDayClock(resetEpochMs)
+        } else {
+            resetsAtClock(resetEpochMs, shortMeridiem = false)
+        }
+        return "$relative · $stamp"
+    }
+
+    /** Tight widget-friendly reset string, e.g. "4h 53m · 5:10p" or "5d 4h · Sat 4:44p". */
+    fun resetsCompact(resetEpochMs: Long, now: Long = System.currentTimeMillis()): String {
+        if (resetEpochMs <= 0L) return ""
+        val diffMs = resetEpochMs - now
+        val relative = resetsIn(resetEpochMs, now)
+        if (relative == "now") return "resets now"
+        val stamp = if (diffMs >= 24L * 3600_000L) {
+            resetsDayClock(resetEpochMs)
+        } else {
+            resetsAtClock(resetEpochMs, shortMeridiem = true)
+        }
+        return "$relative · $stamp"
     }
 }
