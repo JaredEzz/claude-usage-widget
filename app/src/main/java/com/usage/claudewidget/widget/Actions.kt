@@ -7,9 +7,7 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.action.ActionCallback
 import com.usage.claudewidget.data.AccountStorage
 import com.usage.claudewidget.data.Const
-import com.usage.claudewidget.data.FetchResult
-import com.usage.claudewidget.data.UsageRepository
-import com.usage.claudewidget.work.ResetNotificationWorker
+import com.usage.claudewidget.work.RefreshScheduler
 
 /** Tap action on the widget body: refreshes all accounts displayed by this widget. */
 class RefreshAction : ActionCallback {
@@ -28,17 +26,7 @@ class RefreshAction : ActionCallback {
             listOf(binding).filter { storage.accountExists(it) }
         }
 
-        for (accountId in targets) {
-            val result = UsageRepository(context, accountId).refresh()
-            if (result is FetchResult.Success && storage.notifyOnReset(accountId) && storage.isEnabled(accountId)) {
-                val acct = storage.getAccount(accountId)
-                val label = acct?.let { "${it.provider.shortName} (${it.label})" } ?: "AI Usage"
-                val resetAt = storage.fiveHourReset(accountId)
-                if (resetAt > 0L) {
-                    ResetNotificationWorker.schedule(context, accountId, label, resetAt)
-                }
-            }
-        }
-        UsageWidget.updateAll(context)
+        // The callback is short-lived; let WorkManager own the network requests and retries.
+        targets.forEach { RefreshScheduler.refreshNow(context, it) }
     }
 }
